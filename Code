@@ -1,0 +1,86 @@
+#define BLYNK_TEMPLATE_ID "********"
+#define BLYNK_TEMPLATE_NAME "Gas Detector"
+#define BLYNK_AUTH_TOKEN    "************"
+
+#include <ESP8266WiFi.h>
+#include <BlynkSimpleEsp8266.h>
+
+char Wifi_name[] = "Wifi_name";
+char pass[] = "wifi_password";
+
+const int mq2Pin = A0;
+const int ledPin = D1;
+const int buzzerPin = D2;
+
+int sensorThreshold = 450;
+int isNotified = 0;
+
+BlynkTimer timer;
+
+void sendSensorData() {
+  int gasLevel = analogRead(mq2Pin);
+  Blynk.virtualWrite(V0, gasLevel);
+
+  Serial.print("Gas Level: ");
+  Serial.println(gasLevel);
+
+  if (gasLevel > sensorThreshold) {
+    digitalWrite(ledPin, HIGH);
+    digitalWrite(buzzerPin, HIGH);
+
+    if (isNotified != 1) {
+      Blynk.logEvent("gas_alert", "CRITICAL: Gas Detected!");
+      isNotified = 1;
+    }
+  } 
+  else {
+    digitalWrite(ledPin, LOW);
+    digitalWrite(buzzerPin, LOW);
+    isNotified = 0;
+  }
+  
+}
+
+void setup() {
+  Serial.begin(115200);
+  Serial.println("\nGas Detector Initializing...");
+  delay(2000);
+
+  pinMode(ledPin, OUTPUT);
+  pinMode(buzzerPin, OUTPUT);
+
+  Serial.println("Connecting to WiFi...");
+  WiFi.begin(Wifi_name, pass);
+
+  unsigned long start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - start < 20000) {
+    Serial.print(".");
+    delay(500);
+  }
+  Serial.println();
+
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.print("WiFi OK, IP: ");
+    Serial.println(WiFi.localIP());
+
+    Serial.println("Configuring Blynk...");
+    Blynk.config(BLYNK_AUTH_TOKEN);
+
+    if (Blynk.connect(5000)) {
+      Serial.println("Blynk connected!");
+    } else {
+      Serial.println("Blynk FAILED (offline mode).");
+    }
+  } else {
+    Serial.println("WiFi FAILED, running offline.");
+  }
+
+  timer.setInterval(1000L, sendSensorData);
+}
+
+void loop() {
+  if (WiFi.status() == WL_CONNECTED) {
+    Blynk.run();
+  }
+  timer.run();
+}
